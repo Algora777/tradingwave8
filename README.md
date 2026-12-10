@@ -15,7 +15,7 @@ CREATE → BACKTEST → ANALYZE → PAPER TRADE → CONNECT BROKER → DEPLOY �
 
 **Stack:** Next.js · React · TypeScript · Tailwind CSS · Python FastAPI · PostgreSQL + TimescaleDB · Redis · Kafka/Redpanda · async Python execution services (Rust where justified) · Docker/Kubernetes · Prometheus · Grafana · Sentry.
 
-> ⚠️ **Live trading is not enabled.** Regulated live-trading services require professional legal and compliance review (SEBI retail algo framework, exchange procedures, RBI/FEMA, FIU-IND, DPDP) before launch. See [docs/05-compliance-matrix.md](docs/05-compliance-matrix.md).
+> ⚠️ **Live trading is not enabled.** Since Phase 6 an Angel One account can be linked **read-only** (funds, positions, holdings, order/trade book); order placement stays locked (`LIVE_TRADING_ENABLED=false`, no order route, `/live/*` → 403). Regulated live-trading services require professional legal and compliance review (SEBI retail algo framework, exchange procedures, RBI/FEMA, FIU-IND, DPDP) before launch. See [docs/05-compliance-matrix.md](docs/05-compliance-matrix.md).
 
 ---
 
@@ -29,7 +29,7 @@ CREATE → BACKTEST → ANALYZE → PAPER TRADE → CONNECT BROKER → DEPLOY �
 | 3 | Strategy Builder | **Working build**: visual, natural-language (rule-based) and code builders → Strategy DSL v1, validator, versioning |
 | 4 | Backtester & Analytics | **Working build**: deterministic engine, Indian charge models, slippage, full metrics |
 | 5 | Paper Trading | **Working build**: virtual accounts, deployments, fills, P&L, reset — no broker egress |
-| 6 | Broker Adapter (one Indian broker) | Planned |
+| 6 | Broker Adapter (one Indian broker) | **In progress — working build (read-only)**: Angel One SmartAPI adapter, conformance suite, encrypted account linking, funds/positions/holdings views; order egress locked |
 | 7 | Live Execution (gated by legal review) | Planned |
 | 8 | WaveAI | Planned |
 | 9 | Strategy Marketplace (legal-gated) | Planned |
@@ -53,6 +53,7 @@ Each phase begins only after written client approval of the previous phase.
 | 04 | [Data Model](docs/04-data-model.md) | ER diagram, key tables, TimescaleDB hypertables, data classification and retention |
 | 05 | [Compliance Implementation Matrix](docs/05-compliance-matrix.md) | SEBI retail algo framework, NSE/BSE/MCX procedures, RBI/FEMA, FIU-IND, DPDP — each mapped to system controls, with sources and verification status |
 | 06 | [Development Roadmap](docs/06-roadmap.md) | Phases 0–12 with deliverables, exit criteria and proposed Phase 1 scope |
+| 07 | [Broker Integration](docs/07-broker-integration.md) | Angel One SmartAPI integration spec (auth, endpoints, rate limits, static IP, error/status mapping, security), conformance suite, research pack for 10 more brokers/venues |
 
 ### Planned deliverables (later phases)
 
@@ -61,7 +62,7 @@ Each phase begins only after written client approval of the previous phase.
 | High-fidelity Figma designs | 1–3 |
 | UI component library / design system | 1 (v0) → 3 |
 | API documentation (OpenAPI 3.1, WebSocket, webhooks) | 1 (internal) → 12 (public) |
-| Broker integration architecture (per-broker research pack) | 6 |
+| Broker integration architecture (per-broker research pack) | 6 — delivered as [docs/07](docs/07-broker-integration.md) |
 | Market data architecture | 2 |
 | Execution engine design | 7 |
 | Risk management specification | 7 |
@@ -103,7 +104,19 @@ cd services/api && uvicorn tw_api.asgi:app --reload      # :8000, SQLite dev DB
 cd apps/web && npm ci && npm run dev                     # :3000
 ```
 
-Tests: `pytest` in `libs/wave-core` (103) and `services/api` (15 end-to-end API tests).
+Tests: `pytest` in `libs/wave-core` (157 + 1 skipped, incl. the broker conformance suite run against MockBroker and Angel One) and `services/api` (32 end-to-end API tests, incl. broker linking against a fake SmartAPI). No test touches the network.
+
+## Broker linking (Phase 6, read-only)
+
+Angel One (SmartAPI) is the launch broker. On **Brokers** a user links their account with client code, SmartAPI key, PIN and a TOTP code (or TOTP secret, optionally remembered for daily auto-renewal); TradingWave then shows funds, positions and holdings. Sessions end at 00:00 IST and are renewed from the same page. Credentials are sealed with AES-256-GCM (`services/api/tw_api/core/vault.py`) and never returned or logged; every link / re-auth / unlink is in the audit chain.
+
+| Env var | Default | Purpose |
+|---|---|---|
+| `LIVE_TRADING_ENABLED` | `false` | Deployment-wide order-egress switch (refused in production until Phase 7). Even when true, adapters also require a per-call confirmation, and no API route places orders. |
+| `BROKER_ENCRYPTION_KEYS` | unset → `DATA_ENCRYPTION_KEY` | `kid:base64key[,kid2:base64key]`, first is current; enables key rotation |
+| `BROKER_CLIENT_PUBLIC_IP` / `BROKER_CLIENT_LOCAL_IP` / `BROKER_MAC_ADDRESS` | `127.0.0.1` / `127.0.0.1` / `02:00:00:00:00:01` | SmartAPI identity headers; the public IP must be the static IP registered with Angel One before any order egress |
+
+Spec, sources and the research pack for other brokers: [docs/07-broker-integration.md](docs/07-broker-integration.md).
 
 ## Live demo (GitHub Pages)
 

@@ -93,6 +93,8 @@ Phases 8, 10 and 11 can run in parallel with execution work once the platform fo
 
 ## Phase 6 — Broker Adapter (start with one Indian broker)
 
+> **Status (2026-12-10): in progress — working build, read-only.** Launch broker: **Angel One (SmartAPI)**. Done: Universal Broker Adapter SDK with normalised error taxonomy and injectable HTTP transport; `AngelOneAdapter` covering every contract method (login by client code + PIN + TOTP, publisher-login token exchange, renew, logout, profile, funds, positions, holdings, order/trade book, LTP, scrip master, postback/WebSocket normalisation); conformance suite passing for MockBroker and Angel One against a wire-faithful fake; sealed credential storage (AES-256-GCM, key ids, KMS-ready) with `broker_accounts` table; link / re-auth / unlink API with audit; Brokers page with funds, positions, holdings and session status. Order egress is double-key locked and no API route places orders. Open exit criteria: broker partner terms / written confirmation, conformance run against a real Angel One account (UAT), static-IP egress + whitelisting, security review of token encryption, publisher-login (vendor key) flow, legal opinion on PIN/TOTP capture vs control C-API. Spec and research pack: [07 — Broker Integration](07-broker-integration.md).
+
 | Deliverables | Exit criteria |
 |---|---|
 | Client chooses launch broker (shortlist: Zerodha, Upstox, Angel One, Dhan, Fyers) and partner/agreement path | Signed partner terms or written broker confirmation of integration route |
