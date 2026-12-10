@@ -8,6 +8,12 @@ means writing one adapter plus passing the conformance suite
 Order-placing methods require an ``algo_id`` tag (SEBI retail-algo framework:
 every algo order must carry an exchange-issued identifier) and a
 ``client_order_id`` used as the idempotency key.
+
+Live egress is double-keyed: a real adapter only sends place/modify/cancel
+to a broker when it was constructed with ``live_trading_enabled=True``
+(the deployment-wide ``LIVE_TRADING_ENABLED`` flag, default false) **and**
+the individual call passes ``confirm_live=True``. Anything else raises
+``LiveTradingDisabled`` before a byte leaves the process.
 """
 
 from __future__ import annotations
@@ -61,6 +67,38 @@ class DuplicateOrder(BrokerError):
     pass
 
 
+class AuthenticationError(BrokerError):
+    """Login failed (bad client code / PIN / TOTP / API key)."""
+
+
+class SessionExpired(AuthenticationError):
+    """The broker session (access/refresh token) is missing, invalid or past its validity."""
+
+
+class RateLimited(BrokerError):
+    """The broker throttled the request (or the adapter refused to exceed a documented limit)."""
+
+
+class BrokerUnavailable(BrokerError):
+    """Network failure, timeout, 5xx or an unparseable broker response."""
+
+
+class InstrumentNotFound(BrokerError):
+    pass
+
+
+class OrderNotFound(BrokerError):
+    pass
+
+
+def require_live_egress(enabled: bool, confirm_live: bool, broker: str) -> None:
+    """Double-key gate for any call that would send an order to a real broker."""
+    if not enabled:
+        raise LiveTradingDisabled(f"{broker}: live order egress is disabled (LIVE_TRADING_ENABLED is false)")
+    if not confirm_live:
+        raise LiveTradingDisabled(f"{broker}: live order egress requires an explicit per-call confirmation")
+
+
 @dataclass(frozen=True)
 class OrderRequest:
     client_order_id: str
@@ -98,12 +136,16 @@ class BrokerPosition:
     product: Product
     net_qty: int
     avg_price: Decimal
+    ltp: Decimal | None = None
+    pnl: Decimal | None = None
 
 
 @dataclass(frozen=True)
 class Funds:
     available: Decimal
     used_margin: Decimal
+    cash: Decimal | None = None
+    collateral: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -124,6 +166,7 @@ class CapabilityManifest:
     supports_basket: bool
     adapter_version: str
     live_enabled: bool = False
+    account_linking: bool = False  # read-only account link (profile/funds/positions) implemented
     status: str = "planned"
     docs_url: str = ""
     notes: tuple[str, ...] = ()
@@ -135,6 +178,7 @@ class CapabilityManifest:
             "code": self.code,
             "name": self.name,
             "live_enabled": self.live_enabled,
+            "account_linking": self.account_linking,
             "status": self.status,
             "segments": list(self.segments),
             "exchanges": list(self.exchanges),
@@ -178,16 +222,17 @@ class BrokerAdapter(abc.ABC):
     @abc.abstractmethod
     def quote(self, symbol: str) -> dict[str, Any]: ...
 
-    # --- orders -------------------------------------------------------------
+    # --- orders (live egress: gated, see module docstring) -------------------
     @abc.abstractmethod
-    def place_order(self, req: OrderRequest) -> BrokerOrder: ...
+    def place_order(self, req: OrderRequest, *, confirm_live: bool = False) -> BrokerOrder: ...
 
     @abc.abstractmethod
     def modify_order(self, broker_order_id: str, *, qty: int | None = None,
-                     limit_price: Decimal | None = None, trigger_price: Decimal | None = None) -> BrokerOrder: ...
+                     limit_price: Decimal | None = None, trigger_price: Decimal | None = None,
+                     confirm_live: bool = False) -> BrokerOrder: ...
 
     @abc.abstractmethod
-    def cancel_order(self, broker_order_id: str) -> BrokerOrder: ...
+    def cancel_order(self, broker_order_id: str, *, confirm_live: bool = False) -> BrokerOrder: ...
 
     @abc.abstractmethod
     def order_book(self) -> list[BrokerOrder]: ...
@@ -201,6 +246,14 @@ class BrokerAdapter(abc.ABC):
 
     @abc.abstractmethod
     def funds(self) -> Funds: ...
+
+    def holdings(self) -> list[dict[str, Any]]:
+        """Demat holdings (delivery). Optional: adapters without it return []."""
+        return []
+
+    def profile(self) -> dict[str, Any]:
+        """Account profile (client code, name, enabled exchanges/products). Never contains secrets."""
+        raise BrokerError(f"{self.manifest.code}: profile not supported")
 
     # --- events ---------------------------------------------------------------
     @abc.abstractmethod

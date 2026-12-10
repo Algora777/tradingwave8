@@ -1,9 +1,12 @@
-"""Real-broker adapters — deliberately disabled.
+"""Broker adapter registry.
 
-These classes exist so the registry, manifests and type-checking are in place
-for Phase 6. Every method raises ``LiveTradingDisabled``: nothing here talks
-to a broker, and nothing pretends to. Implementing an adapter means replacing
-these bodies and passing the conformance suite against the broker's UAT.
+Angel One (SmartAPI) is the Phase-6 launch broker and has a real adapter
+(``angelone.py``: read-only calls work, order egress is double-key gated).
+The rest of the shortlist are placeholders: every method raises
+``LiveTradingDisabled`` — nothing here talks to a broker, and nothing
+pretends to. Implementing one means replacing these bodies and passing the
+conformance suite (``tests/test_broker_conformance.py``) with a fake
+transport, then against the broker's UAT.
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any, NoReturn
 
+from .angelone import AngelOneAdapter
 from .base import BrokerAdapter, BrokerOrder, BrokerPosition, Funds, LiveTradingDisabled, OrderRequest
 from .manifests import MANIFESTS
 
@@ -38,14 +42,15 @@ class _DisabledAdapter(BrokerAdapter):
     def quote(self, symbol: str) -> dict[str, Any]:
         self._blocked()
 
-    def place_order(self, req: OrderRequest) -> BrokerOrder:
+    def place_order(self, req: OrderRequest, *, confirm_live: bool = False) -> BrokerOrder:
         self._blocked()
 
     def modify_order(self, broker_order_id: str, *, qty: int | None = None,
-                     limit_price: Decimal | None = None, trigger_price: Decimal | None = None) -> BrokerOrder:
+                     limit_price: Decimal | None = None, trigger_price: Decimal | None = None,
+                     confirm_live: bool = False) -> BrokerOrder:
         self._blocked()
 
-    def cancel_order(self, broker_order_id: str) -> BrokerOrder:
+    def cancel_order(self, broker_order_id: str, *, confirm_live: bool = False) -> BrokerOrder:
         self._blocked()
 
     def order_book(self) -> list[BrokerOrder]:
@@ -72,10 +77,6 @@ class UpstoxAdapter(_DisabledAdapter):
     code = "upstox"
 
 
-class AngelOneAdapter(_DisabledAdapter):
-    code = "angelone"
-
-
 class DhanAdapter(_DisabledAdapter):
     code = "dhan"
 
@@ -84,6 +85,8 @@ class FyersAdapter(_DisabledAdapter):
     code = "fyers"
 
 
+DISABLED_ADAPTERS: tuple[str, ...] = ("zerodha", "upstox", "dhan", "fyers")
+
 ADAPTERS: dict[str, type[BrokerAdapter]] = {
     "zerodha": ZerodhaAdapter,
     "upstox": UpstoxAdapter,
@@ -91,3 +94,6 @@ ADAPTERS: dict[str, type[BrokerAdapter]] = {
     "dhan": DhanAdapter,
     "fyers": FyersAdapter,
 }
+
+__all__ = ["ADAPTERS", "DISABLED_ADAPTERS", "AngelOneAdapter", "DhanAdapter", "FyersAdapter", "UpstoxAdapter",
+           "ZerodhaAdapter"]

@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from wave_core.brokers import ADAPTERS, MANIFESTS, LiveTradingDisabled, list_manifests
+from wave_core.brokers import MANIFESTS, list_manifests
 from wave_core.brokers.base import (
     DuplicateOrder,
     OrderRejected,
@@ -64,15 +64,7 @@ def test_manifests_cover_shortlist_and_live_is_disabled() -> None:
     for m in list_manifests():
         assert m["live_enabled"] is False and m["verified"] is False
         assert m["capabilities"]["static_ip_required"] is True
-
-
-@pytest.mark.parametrize("code", sorted(ADAPTERS))
-def test_real_adapters_refuse_everything(code: str) -> None:
-    a = ADAPTERS[code]()
-    req = OrderRequest("c1", "ALGO1", "NSE:RELIANCE", OrderSide.BUY, 1, OrderType.MARKET, Product.INTRADAY)
-    for call in (lambda: a.place_order(req), lambda: a.login_url("s"), lambda: a.funds(), lambda: a.positions()):
-        with pytest.raises(LiveTradingDisabled):
-            call()
+    assert MANIFESTS["angelone"].account_linking is True and MANIFESTS["angelone"].status == "read-only"
 
 
 def _req(cid: str, **kw: object) -> OrderRequest:

@@ -8,6 +8,7 @@ False for every broker until the regulatory gate (Compliance §10) is cleared.
 
 from __future__ import annotations
 
+from .angelone import ANGELONE_MANIFEST
 from .base import CapabilityManifest
 
 _EQ_FO = ("NSE", "BSE", "NFO", "BFO", "MCX", "CDS")
@@ -36,14 +37,7 @@ MANIFESTS: dict[str, CapabilityManifest] = {
         supports_gtt=True, supports_basket=False, adapter_version="0.0.0-planned",
         docs_url="https://upstox.com/developer/api-documentation/", notes=_COMMON_NOTES,
     ),
-    "angelone": CapabilityManifest(
-        code="angelone", name="Angel One (SmartAPI)", exchanges=_EQ_FO, segments=_SEGMENTS,
-        order_types=_ORDER_TYPES, products=_PRODUCTS, auth="client_code_pin_totp",
-        session_validity="trading day", order_rate_limit_per_sec=None,
-        websocket_market_data=True, order_postbacks=True, static_ip_required=True,
-        supports_gtt=True, supports_basket=False, adapter_version="0.0.0-planned",
-        docs_url="https://smartapi.angelbroking.com/docs", notes=_COMMON_NOTES,
-    ),
+    "angelone": ANGELONE_MANIFEST,  # launch broker: real adapter, read-only (see angelone.py)
     "dhan": CapabilityManifest(
         code="dhan", name="Dhan (DhanHQ)", exchanges=_EQ_FO, segments=_SEGMENTS,
         order_types=_ORDER_TYPES, products=_PRODUCTS, auth="access_token_or_oauth",

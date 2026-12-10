@@ -14,12 +14,14 @@ from typing import Any
 
 from .base import (
     BrokerAdapter,
-    BrokerError,
     BrokerOrder,
     BrokerPosition,
     CapabilityManifest,
     DuplicateOrder,
     Funds,
+    InstrumentNotFound,
+    OrderNotFound,
+    OrderRejected,
     OrderRequest,
     OrderSide,
     OrderStatus,
@@ -69,11 +71,11 @@ class MockBroker(BrokerAdapter):
 
     def quote(self, symbol: str) -> dict[str, Any]:
         if symbol not in self._quotes:
-            raise BrokerError(f"no quote for {symbol}")
+            raise InstrumentNotFound(f"no quote for {symbol}")
         return {"symbol": symbol, "ltp": self._quotes[symbol]}
 
     # --- orders -------------------------------------------------------------
-    def place_order(self, req: OrderRequest) -> BrokerOrder:
+    def place_order(self, req: OrderRequest, *, confirm_live: bool = False) -> BrokerOrder:
         validate_order_request(req, self.manifest)
         if req.client_order_id in self._by_client:
             raise DuplicateOrder(f"client_order_id {req.client_order_id} already used")
@@ -122,13 +124,14 @@ class MockBroker(BrokerAdapter):
         try:
             return self._orders[oid]
         except KeyError as exc:
-            raise BrokerError(f"unknown order {oid}") from exc
+            raise OrderNotFound(f"unknown order {oid}") from exc
 
     def modify_order(self, broker_order_id: str, *, qty: int | None = None,
-                     limit_price: Decimal | None = None, trigger_price: Decimal | None = None) -> BrokerOrder:
+                     limit_price: Decimal | None = None, trigger_price: Decimal | None = None,
+                     confirm_live: bool = False) -> BrokerOrder:
         o = self._get(broker_order_id)
         if o.status not in (OrderStatus.ACKED, OrderStatus.PARTIALLY_FILLED):
-            raise BrokerError(f"order {broker_order_id} is {o.status.value}; cannot modify")
+            raise OrderRejected(f"order {broker_order_id} is {o.status.value}; cannot modify")
         if qty is not None:
             o.qty = qty
         if limit_price is not None:
@@ -139,10 +142,10 @@ class MockBroker(BrokerAdapter):
         self._try_fill(o)
         return o
 
-    def cancel_order(self, broker_order_id: str) -> BrokerOrder:
+    def cancel_order(self, broker_order_id: str, *, confirm_live: bool = False) -> BrokerOrder:
         o = self._get(broker_order_id)
         if o.status not in (OrderStatus.ACKED, OrderStatus.PARTIALLY_FILLED):
-            raise BrokerError(f"order {broker_order_id} is {o.status.value}; cannot cancel")
+            raise OrderRejected(f"order {broker_order_id} is {o.status.value}; cannot cancel")
         o.status = OrderStatus.CANCELLED
         o.events.append({"to": OrderStatus.CANCELLED.value})
         return o
@@ -158,6 +161,10 @@ class MockBroker(BrokerAdapter):
 
     def funds(self) -> Funds:
         return Funds(available=self._cash, used_margin=Decimal("0"))
+
+    def profile(self) -> dict[str, Any]:
+        return {"client_code": "MOCK", "name": "Mock account", "exchanges": list(self.manifest.exchanges),
+                "products": list(self.manifest.products)}
 
     def normalize_postback(self, payload: dict[str, Any]) -> dict[str, Any]:
         o = self._get(payload["order_id"])
