@@ -45,7 +45,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="TradingWave API",
         version=__version__,
         description=(
-            "Phase-1 API. Market data is **synthetic**; live trading is **disabled** (403) pending the regulatory gate; "
+            "Market data is **synthetic**; broker accounts (Angel One) link **read-only**; live trading is **disabled** "
+            "(403) pending the regulatory gate; "
             "WaveAI drafting is rule-based (no LLM)."
         ),
         openapi_url=f"{settings.api_prefix}/openapi.json",
@@ -82,6 +83,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "env": settings.env,
             "market_data": "synthetic",
             "live_trading": False,
+            "broker_accounts": "read-only",
             "ai": "rule-based",
         }
 

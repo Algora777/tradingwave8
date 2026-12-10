@@ -22,6 +22,9 @@ services:
       DATABASE_URL: postgresql+psycopg://tradingwave:tradingwave@postgres:5432/tradingwave
       REDIS_URL: redis://redis:6379/0
       CORS_ORIGINS: http://localhost:3000
+      LIVE_TRADING_ENABLED: "false"
+      # Set to the static egress IP registered with Angel One before any order egress (Phase 7):
+      BROKER_CLIENT_PUBLIC_IP: 127.0.0.1
     ports: ["8000:8000"]
     depends_on:
       postgres: { condition: service_healthy }

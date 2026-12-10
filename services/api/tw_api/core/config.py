@@ -34,6 +34,18 @@ class Settings(BaseSettings):
     max_backtest_bars: int = Field(250_000, alias="MAX_BACKTEST_BARS")
     max_api_bars: int = Field(20_000, alias="MAX_API_BARS")
     paper_lookback_days: int = Field(5, alias="PAPER_LOOKBACK_TRADING_DAYS")
+    # --- broker gateway (Phase 6) -------------------------------------------------
+    # Live order egress stays OFF: no API route places orders, and adapters refuse egress
+    # unless this flag is true AND each call carries an explicit confirmation.
+    live_trading_enabled: bool = Field(False, alias="LIVE_TRADING_ENABLED")
+    # Envelope keys for broker credentials: "kid:base64key[,kid2:base64key]" (first = current).
+    # Unset -> derived from DATA_ENCRYPTION_KEY under key id "data-1". KMS: see core/vault.py.
+    broker_encryption_keys: str | None = Field(None, alias="BROKER_ENCRYPTION_KEYS")
+    # Identity headers SmartAPI requires; production must set these to the registered static egress IP.
+    broker_client_public_ip: str = Field("127.0.0.1", alias="BROKER_CLIENT_PUBLIC_IP")
+    broker_client_local_ip: str = Field("127.0.0.1", alias="BROKER_CLIENT_LOCAL_IP")
+    broker_mac_address: str = Field("02:00:00:00:00:01", alias="BROKER_MAC_ADDRESS")
+    broker_http_timeout: float = Field(10.0, alias="BROKER_HTTP_TIMEOUT_SECONDS")
 
     @property
     def is_production(self) -> bool:
@@ -52,6 +64,8 @@ class Settings(BaseSettings):
                 raise RuntimeError("SQLite is for development/tests only")
             if len(self.jwt_secret) < 32:
                 raise RuntimeError("JWT_SECRET must be at least 32 characters")
+            if self.live_trading_enabled:
+                raise RuntimeError("LIVE_TRADING_ENABLED cannot be set before the regulatory gate (Phase 7)")
         elif insecure:
             log.warning("Using development secrets. Never use this configuration outside local development.")
 

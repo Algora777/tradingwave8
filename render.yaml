@@ -20,3 +20,5 @@ services:
         generateValue: true
       - key: CORS_ORIGINS
         value: https://algora777.github.io,http://localhost:3000
+      - key: LIVE_TRADING_ENABLED
+        value: "false"
