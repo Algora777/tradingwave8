@@ -100,6 +100,20 @@ export interface BrokerManifest {
   id?: string; name: string; key?: string; live_enabled: boolean;
   capabilities?: Record<string, unknown> | string[]; segments?: string[]; notes?: string; [k: string]: unknown;
 }
+export type BrokerAccountStatus = "linked" | "session_expired" | "auth_failed" | "unlinked";
+export interface BrokerAccount {
+  id: string; broker: string; broker_name: string; client_code: string; label?: string | null;
+  status: BrokerAccountStatus; session_active: boolean; session_expires_at: string | null; last_auth_at: string | null;
+  last_error: string | null; auto_reauth: boolean; created_at?: string | null; read_only: boolean;
+  order_placement: "locked" | string; order_placement_reason?: string;
+}
+export interface BrokerLinkRequest {
+  broker: "angelone"; client_code: string; api_key: string; pin: string;
+  totp?: string | null; totp_secret?: string | null; remember_login?: boolean; label?: string | null;
+}
+export interface BrokerFunds { currency: string; available: number; used_margin: number; cash: number | null; collateral: number | null }
+export interface BrokerPosition { symbol: string; product: string; net_qty: number; avg_price: number; ltp: number | null; pnl: number | null }
+export interface BrokerHolding { symbol: string; isin?: string | null; qty: number; avg_price: number | null; ltp: number | null; pnl: number | null }
 export interface AuditEntry { id: string | number; ts?: string; created_at?: string; actor?: string; action: string; target?: string; hash?: string; [k: string]: unknown }
 export interface AdminStats { [k: string]: number | string }
 
@@ -252,6 +266,16 @@ export const api = {
   },
 
   brokers: async () => list<BrokerManifest>(await request<unknown>("/brokers")),
+  brokerAccounts: {
+    list: async () => list<BrokerAccount>(await request<unknown>("/brokers/accounts")),
+    link: (b: BrokerLinkRequest) => request<BrokerAccount>("/brokers/accounts", { method: "POST", json: b }),
+    reauth: (id: string, b: { pin?: string; totp?: string } = {}) =>
+      request<BrokerAccount>(`/brokers/accounts/${encodeURIComponent(id)}/reauth`, { method: "POST", json: b }),
+    unlink: (id: string) => request<unknown>(`/brokers/accounts/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    funds: (id: string) => request<BrokerFunds>(`/brokers/accounts/${encodeURIComponent(id)}/funds`),
+    positions: async (id: string) => list<BrokerPosition>(await request<unknown>(`/brokers/accounts/${encodeURIComponent(id)}/positions`)),
+    holdings: async (id: string) => list<BrokerHolding>(await request<unknown>(`/brokers/accounts/${encodeURIComponent(id)}/holdings`)),
+  },
 
   audit: {
     list: async (limit = 100) => list<AuditEntry>(await request<unknown>(`/audit${qs({ limit })}`)),
